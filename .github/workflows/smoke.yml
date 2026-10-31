@@ -23,7 +23,9 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    # Vastgezet: ubuntu-latest is per 19 okt 2026 Ubuntu 26, waar
+    # 'playwright install --with-deps' op faalt.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
