@@ -115,6 +115,10 @@ el("site-list").addEventListener("click", (e) => {
     selectedId = item.getAttribute("data-id");
     renderList();
     renderEditor(selectedId);
+    // Op een smal scherm staat de editor onder de lijst: scroll er naartoe.
+    if (window.matchMedia("(max-width: 720px)").matches) {
+      el("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 });
 
@@ -242,11 +246,11 @@ async function triggerRun(slug, mode) {
 function checkRow(c, key) {
   const sel = (c.required_selectors ?? []).join(", ");
   return `<tr data-key="${key}">
-    <td><input type="text" class="c-name" value="${esc(c.name ?? "")}" placeholder="Home"></td>
-    <td><input type="text" class="c-path" value="${esc(c.path ?? "/")}" placeholder="/"></td>
-    <td><input type="text" class="c-sel" value="${esc(sel)}" placeholder="header, footer"></td>
-    <td style="text-align:center"><input type="checkbox" class="c-shot" ${c.screenshot !== false ? "checked" : ""}></td>
-    <td><button class="del" title="Verwijderen">×</button></td>
+    <td class="k-name" data-label="Naam"><input type="text" class="c-name" value="${esc(c.name ?? "")}" placeholder="Home"></td>
+    <td class="k-path" data-label="Pad"><input type="text" class="c-path" value="${esc(c.path ?? "/")}" placeholder="/"></td>
+    <td class="k-sel" data-label="Verplichte selectors (komma)"><input type="text" class="c-sel" value="${esc(sel)}" placeholder="header, footer"></td>
+    <td class="k-shot" data-label="Screenshot" style="text-align:center"><input type="checkbox" class="c-shot" ${c.screenshot !== false ? "checked" : ""}></td>
+    <td class="k-del"><button class="del" title="Verwijderen">×</button></td>
   </tr>`;
 }
 

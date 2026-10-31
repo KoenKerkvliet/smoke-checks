@@ -53,12 +53,38 @@ setInterval(() => {
   if (currentSession) loadData();
 }, 20000);
 
-el("recent").addEventListener("click", (e) => {
+// Terug in de app (PWA of tab): meteen verversen i.p.v. wachten op de timer.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentSession) loadData();
+});
+
+el("recent").addEventListener("click", async (e) => {
   const tr = e.target.closest("[data-run]");
   if (!tr) return;
   selectedRunId = tr.getAttribute("data-run");
   renderRecent();
-  renderDetails();
+  await renderDetails();
+  // Op een smal scherm staan de details onder de lijst: scroll er naartoe.
+  if (window.matchMedia("(max-width: 720px)").matches) {
+    el("details-title").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+// Open/dicht-keuze per site onthouden, zodat het auto-verversen die niet terugzet.
+const openState = {};
+el("sites").addEventListener("click", (e) => {
+  const summary = e.target.closest("summary");
+  if (!summary) return;
+  const card = summary.parentElement;
+  // <details> klapt pas ná de klik open of dicht.
+  setTimeout(async () => {
+    openState[card.dataset.slug] = card.open;
+    if (card.open && card.dataset.unloaded) {
+      delete card.dataset.unloaded;
+      const list = (checksByRun[selectedRunId] ?? []).filter((c) => c.site_slug === card.dataset.slug);
+      card.querySelector("tbody").innerHTML = await rowsHtml(list);
+    }
+  });
 });
 
 async function loadData() {
@@ -71,6 +97,7 @@ async function loadData() {
 
   if (runsCache.length === 0) {
     el("meta").textContent = "";
+    el("run-info").textContent = "";
     el("recent").innerHTML = `<p class="muted">Nog geen runs.</p>`;
     el("sites").innerHTML = "";
     return;
@@ -103,18 +130,31 @@ function runSummary(checks) {
   return { level, label };
 }
 
+const fmtWhen = (iso) =>
+  new Date(iso).toLocaleString("nl-NL", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+// Bij veel sites (een volledige run) alleen de eerste twee + aantal tonen.
+function sitesLabel(slugs) {
+  if (slugs.length === 0) return "—";
+  return slugs.length <= 3 ? slugs.join(", ") : `${slugs.slice(0, 2).join(", ")} +${slugs.length - 2}`;
+}
+
 function renderRecent() {
   const rows = runsCache
     .map((r) => {
       const checks = checksByRun[r.id] ?? [];
-      const sites = [...new Set(checks.map((c) => c.site_slug))].join(", ") || "—";
+      const slugs = [...new Set(checks.map((c) => c.site_slug))];
       const s = runSummary(checks);
-      const when = new Date(r.created_at).toLocaleString("nl-NL");
       return `<tr data-run="${r.id}" class="recent-row ${r.id === selectedRunId ? "sel" : ""}">
-        <td>${when}</td>
-        <td>${escapeHtml(sites)}</td>
-        <td><span class="mode">${escapeHtml(r.mode ?? "test")}</span></td>
-        <td><span class="pill ${s.level}">${s.label}</span></td>
+        <td class="r-when">${fmtWhen(r.created_at)}</td>
+        <td class="r-sites" title="${escapeHtml(slugs.join(", "))}">${escapeHtml(sitesLabel(slugs))}</td>
+        <td class="r-mode"><span class="mode">${escapeHtml(r.mode ?? "test")}</span></td>
+        <td class="r-status"><span class="pill ${s.level}">${s.label}</span></td>
       </tr>`;
     })
     .join("");
@@ -123,12 +163,28 @@ function renderRecent() {
 }
 
 async function renderDetails() {
+  const run = runsCache.find((r) => r.id === selectedRunId);
   const checks = checksByRun[selectedRunId] ?? [];
   const bySite = {};
   for (const c of checks) (bySite[c.site_slug] ??= []).push(c);
-  const cards = await Promise.all(
-    Object.entries(bySite).map(([slug, list]) => siteCard(slug, list)),
-  );
+
+  // Problemen bovenaan: fail, dan let op, dan OK.
+  const rank = { bad: 0, warn: 1, good: 2 };
+  const sites = Object.entries(bySite)
+    .map(([slug, list]) => ({ slug, list, ...runSummary(list) }))
+    .sort((a, b) => rank[a.level] - rank[b.level] || a.slug.localeCompare(b.slug));
+
+  if (run) {
+    const failed = checks.filter((c) => c.status === "fail").length;
+    const warned = checks.filter((c) => rowLevel(c) === "warn").length;
+    const parts = [fmtWhen(run.created_at), run.mode ?? "test", `${checks.length} pagina's`, `${sites.length} sites`];
+    if (failed) parts.push(`<strong class="bad">${failed} fail</strong>`);
+    if (warned) parts.push(`<strong class="txt-warn">${warned} let op</strong>`);
+    if (!failed && !warned) parts.push(`<strong class="good">alles OK</strong>`);
+    el("run-info").innerHTML = parts.join(" · ");
+  }
+
+  const cards = await Promise.all(sites.map(siteCard));
   el("sites").innerHTML = cards.join("") || `<p class="muted">Geen details.</p>`;
 }
 
@@ -138,12 +194,9 @@ function rowLevel(c) {
   return "pass";
 }
 
-async function siteCard(slug, checks) {
-  const failed = checks.filter((c) => c.status === "fail").length;
-  const warned = checks.filter((c) => rowLevel(c) === "warn").length;
-  const level = failed > 0 ? "bad" : warned > 0 ? "warn" : "good";
-  const badge = failed > 0 ? `${failed} fail` : warned > 0 ? `${warned} let op` : "OK";
-
+// Rijen van één site. Haalt per screenshot een signed URL op, dus alleen
+// aanroepen voor kaarten die open staan.
+async function rowsHtml(checks) {
   const rows = await Promise.all(
     checks.map(async (c) => {
       let img = "";
@@ -157,19 +210,29 @@ async function siteCard(slug, checks) {
       const icon = lvl === "fail" ? "✗" : lvl === "warn" ? "!" : "✓";
       const msg = (c.messages ?? []).join("; ");
       return `<tr class="${lvl}">
-        <td>${icon}</td>
-        <td>${escapeHtml(c.name ?? c.path)}</td>
-        <td>${c.http_status ?? "-"}</td>
-        <td>${escapeHtml(msg)}</td>
-        <td>${img}</td>
+        <td class="c-icon">${icon}</td>
+        <td class="c-name">${escapeHtml(c.name ?? c.path)}</td>
+        <td class="c-http">${c.http_status ?? "-"}</td>
+        <td class="c-msg">${escapeHtml(msg)}</td>
+        <td class="c-shot">${img}</td>
       </tr>`;
     }),
   );
+  return rows.join("");
+}
 
-  return `<article class="card site ${level}">
-    <h3>${escapeHtml(slug)} <span class="badge">${badge}</span></h3>
-    <table><tbody>${rows.join("")}</tbody></table>
-  </article>`;
+// Sites met problemen staan standaard open, sites die OK zijn dicht.
+async function siteCard({ slug, list, level, label }) {
+  const isOpen = openState[slug] ?? level !== "good";
+  const rows = isOpen ? await rowsHtml(list) : "";
+  const n = list.length;
+  return `<details class="card site ${level}" data-slug="${escapeHtml(slug)}"${isOpen ? " open" : ' data-unloaded="1"'}>
+    <summary>
+      <h3>${escapeHtml(slug)} <span class="badge">${label}</span></h3>
+      <span class="sub">${n} pagina${n === 1 ? "" : "'s"}</span>
+    </summary>
+    <div class="rows"><table><tbody>${rows}</tbody></table></div>
+  </details>`;
 }
 
 function escapeHtml(s) {

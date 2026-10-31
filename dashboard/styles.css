@@ -14,11 +14,14 @@ body {
   color: #1f2328;
 }
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 36px;
-  height: 60px;
-  padding: 0 32px;
+  height: calc(60px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 32px 0;
   background: #1c2128;
   color: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
@@ -70,8 +73,16 @@ main { max-width: 1100px; margin: 32px auto; padding: 0 24px; }
 .meta { margin-bottom: 16px; color: var(--muted); }
 .meta .good { color: var(--good); font-weight: 600; }
 .meta .bad { color: var(--bad); font-weight: 600; }
-.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
-.site h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.grid { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
+.run-info { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.site h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+details.site { padding: 0; }
+details.site > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 18px; cursor: pointer; list-style: none; }
+details.site > summary::-webkit-details-marker { display: none; }
+details.site > summary::after { content: "▸"; margin-left: auto; color: var(--muted); transition: transform 0.15s ease; }
+details.site[open] > summary::after { transform: rotate(90deg); }
+.site .sub { color: var(--muted); font-size: 12px; }
+.site .rows { padding: 0 18px 12px; color: #1f2328; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--good); color: #fff; }
 .site.bad .badge { background: var(--bad); }
 .site.good { border-left: 4px solid var(--good); }
@@ -139,3 +150,118 @@ tr.recent-row.sel td { background: #eaf2ff; }
 .pill.warn { background: #bf8700; }
 .pill.bad { background: var(--bad); }
 .txt-warn { color: #bf8700; }
+
+/* ---------- Mobiel (≤ 720px) ---------- */
+@media (max-width: 720px) {
+  .topbar {
+    gap: 10px;
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  .topbar h1 { font-size: 17px; }
+  .mainnav { gap: 2px; }
+  .mainnav a { padding: 9px 10px; }
+  .topbar button { padding: 9px 11px; }
+  main {
+    margin: 16px auto;
+    padding: 0 max(12px, env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom));
+  }
+  .card { padding: 14px; }
+  .block-title { margin-top: 18px; }
+
+  /* Formulieren: 16px voorkomt dat iOS inzoomt bij focus; grotere tikvlakken. */
+  input, select, textarea { font-size: 16px !important; }
+  #login-form { margin: 24px auto; }
+  #login-form input, #login-form button { padding: 12px; }
+  .btn { min-height: 44px; padding: 10px 14px; }
+  .btn.add { min-height: 48px; }
+
+  /* Recente runs: een compacte lijst i.p.v. een tabel. */
+  #recent { padding: 0; max-height: 45vh; overflow: auto; -webkit-overflow-scrolling: touch; }
+  table.recent, table.recent tbody { display: block; }
+  table.recent thead { display: none; }
+  tr.recent-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+  tr.recent-row:first-child { border-top: 0; }
+  table.recent td { display: block; padding: 0; border: 0; }
+  table.recent td.r-when { grid-column: 1 / 3; font-weight: 600; }
+  table.recent td.r-status { grid-column: 3; grid-row: 1 / 3; }
+  table.recent td.r-mode { grid-column: 1; grid-row: 2; }
+  table.recent td.r-sites { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr.recent-row:hover td { background: transparent; }
+  tr.recent-row.sel { background: #eaf2ff; }
+  tr.recent-row.sel td { background: transparent; }
+
+  /* Site-kaarten: elke check als een blokje i.p.v. een tabel met 5 kolommen. */
+  details.site > summary { padding: 8px 14px; }
+  .site .rows { padding: 0 14px 6px; }
+  .site .rows table, .site .rows tbody { display: block; }
+  .site .rows tr {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    gap: 2px 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+  }
+  .site .rows td { display: block; padding: 0; border: 0; background: transparent; }
+  .site .rows td:empty { display: none; }
+  .site .rows tr.fail { background: #fff5f5; }
+  .site .rows tr.warn { background: #fff8e6; }
+  .site .rows td.c-icon { grid-column: 1; font-weight: 700; }
+  .site .rows td.c-name { grid-column: 2; font-weight: 600; word-break: break-word; }
+  .site .rows td.c-http { grid-column: 3; color: var(--muted); }
+  .site .rows td.c-msg { grid-column: 2 / 4; color: var(--muted); font-size: 13px; word-break: break-word; }
+  .site .rows td.c-shot { grid-column: 2 / 4; }
+  .site .rows td.c-shot a { display: inline-block; padding: 6px 0; }
+
+  /* Sites-beheer */
+  .mgr-grid { grid-template-columns: 1fr; }
+  .head { flex-wrap: wrap; gap: 10px; }
+  .fields .f, .fields .f.grow { flex: 1 1 100%; }
+  .scan-block { flex-direction: column; align-items: stretch; }
+  .scan-block .row { flex-wrap: wrap; }
+  .scan-block .row .btn { flex: 1; }
+  .pending-item { flex-wrap: wrap; gap: 10px; }
+  .site-item { padding: 14px 12px; }
+
+  table.checks, table.checks tbody, table.checks tfoot { display: block; }
+  table.checks thead { display: none; }
+  table.checks tr:not(.addrow) {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  table.checks td { display: block; padding: 0; border: 0; }
+  table.checks td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  table.checks td.k-name { grid-column: 1; grid-row: 1; }
+  table.checks td.k-path { grid-column: 2; grid-row: 1; }
+  table.checks td.k-del { grid-column: 3; grid-row: 1; align-self: end; }
+  table.checks td.k-sel { grid-column: 1 / 4; grid-row: 2; }
+  table.checks td.k-shot { grid-column: 1 / 4; grid-row: 3; display: flex; align-items: center; gap: 10px; text-align: left !important; }
+  table.checks td.k-shot::before { margin: 0; }
+  table.checks td.k-shot input { width: 22px; height: 22px; }
+  .del { font-size: 24px; min-width: 44px; min-height: 44px; }
+  .addrow { display: block; }
+  .addrow td { padding: 14px 8px; text-align: center; }
+}
+
+/* Smalle telefoons: het woord-logo wordt het icoon, anders past de balk niet. */
+@media (max-width: 420px) {
+  .topbar h1 { font-size: 0; width: 28px; height: 28px; flex: none; background: url("icons/icon.svg") center / contain no-repeat; }
+}
